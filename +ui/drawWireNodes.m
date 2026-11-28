@@ -13,12 +13,12 @@ counts = accumarray(group,1);
 pixels = vision.physicalMMToPx(uniqueNodes,calibration);
 if any(counts == 1)
     endpoints = plot(axisHandle,pixels(counts==1,1),pixels(counts==1,2), ...
-        'o','Color',[0.1,0.9,0.3],'MarkerSize',6,'LineWidth',1.2);
+        'o','Color',[1,0.24,0.62],'MarkerSize',6,'LineWidth',1.2);
     endpoints.HitTest = 'off';
 end
 if any(counts > 1)
     junctions = plot(axisHandle,pixels(counts>1,1),pixels(counts>1,2), ...
-        's','Color',[1,0.2,0.2],'MarkerSize',7,'LineWidth',1.2);
+        's','Color',[0.76,0.38,1],'MarkerSize',7,'LineWidth',1.2);
     junctions.HitTest = 'off';
 end
 end

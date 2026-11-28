@@ -40,5 +40,18 @@ classdef ROISpec
                 error('HTRBench:InvalidROI', 'Ring sizes must be positive.');
             end
         end
+        function verticesMM = worldVertices(obj)
+            %WORLDVERTICES Rotate stored polygon vertices about the ROI center.
+            if string(obj.shape) ~= "poly"
+                error('HTRBench:InvalidROI', ...
+                    'World vertices are only defined for polygon ROIs.');
+            end
+            obj.validate();
+            relative = obj.polyVerticesMM-obj.centerMM;
+            c = cosd(obj.angleDeg);
+            s = sind(obj.angleDeg);
+            verticesMM = [c*relative(:,1)-s*relative(:,2), ...
+                s*relative(:,1)+c*relative(:,2)]+obj.centerMM;
+        end
     end
 end

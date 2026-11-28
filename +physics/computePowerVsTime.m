@@ -19,14 +19,10 @@ if ~isempty(roi)
     if isempty(calibration)
         error('HTRBench:InvalidCalibration', 'Calibration is needed for ROI power.');
     end
-    dummy = model.HTRItem();
-    dummy.wireGraph = wireGraph;
-    dummy.circuit = circuit;
-    dummy.calibration = calibration;
-    metric = physics.evaluateROIMetrics(dummy,roi,temperatureC(1),voltageV(1));
+    edgeLengthROI = physics.edgeLengthInROI(wireGraph,roi);
     lengths = [wireGraph.edges.lengthMM]';
     positive = lengths > 0;
-    edgeFraction(positive) = metric.edgeLengthROI_mm(positive)./lengths(positive);
+    edgeFraction(positive) = edgeLengthROI(positive)./lengths(positive);
 end
 powerHTRW = zeros(size(timeS));
 powerROIW = zeros(size(timeS));

@@ -55,7 +55,7 @@ classdef HTRMainApp < handle
             app.toolbarButton(toolbar,3,'保存 .mat',@()app.saveProject());
             app.toolbarButton(toolbar,4,'デモを読み込む',@()app.loadDemoProject());
             app.toolbarButton(toolbar,5,'レポート出力',@()app.exportReport());
-            titleLabel = uilabel(toolbar,'Text','HTRBench  |  MATLAB R2026a', ...
+            titleLabel = uilabel(toolbar,'Text','HTRBench  |  R2026a', ...
                 'FontWeight','bold','HorizontalAlignment','right');
             titleLabel.Layout.Column = 6;
             workspace = uigridlayout(root,[1,2]);
@@ -123,10 +123,16 @@ classdef HTRMainApp < handle
             app.ExtractionTab = ui.TabExtraction(app,app.TabGroup);
             app.AnalysisTab = ui.TabAnalysis(app,app.TabGroup);
             app.CompareTab = ui.TabCompare(app,app.TabGroup);
+            app.TabGroup.SelectionChangedFcn = ...
+                @(~,~)app.guarded(@()app.tabChanged());
             app.StatusLabel = uilabel(root,'Text','準備完了 | HTR未選択');
             app.StatusLabel.Layout.Row = 3;
             app.Figure.WindowButtonMotionFcn = ...
-                @(~,~)app.guarded(@()app.updateMouseStatus());
+                @(~,~)app.guarded(@()app.mouseMoved());
+            app.Figure.WindowKeyPressFcn = ...
+                @(~,event)app.guarded(@()app.keyPressed(event));
+            app.Figure.WindowScrollWheelFcn = ...
+                @(~,event)app.guarded(@()app.scrollWheel(event));
             app.Figure.Visible = visible;
             app.refreshAll();
         end
@@ -186,6 +192,9 @@ classdef HTRMainApp < handle
                     item.name,1/item.calibration.pxPerMm, ...
                     item.wireGraph.totalHeatingLengthMM(), ...
                     item.wireGraph.endpointCount,item.wireGraph.branchpointCount));
+                if item.wireGraphDirty
+                    app.StatusBase = app.StatusBase + " | 配線の再解析待ち";
+                end
             end
             app.StatusLabel.Text = char(app.StatusBase);
         end
@@ -222,6 +231,36 @@ classdef HTRMainApp < handle
             app.StatusLabel.Text = sprintf('%s | X %.2f, Y %.2f mm', ...
                 char(app.StatusBase),point(1),point(2));
         end
+        function mouseMoved(app)
+            app.updateMouseStatus();
+            if app.TabGroup.SelectedTab == app.ExtractionTab.Tab
+                app.ExtractionTab.updateCursor();
+            end
+        end
+        function keyPressed(app,event)
+            if app.TabGroup.SelectedTab ~= app.ExtractionTab.Tab
+                return;
+            end
+            key = lower(string(event.Key));
+            modifiers = string(event.Modifier);
+            if any(modifiers == "control") && key == "z"
+                app.ExtractionTab.undo();
+            elseif any(modifiers == "control") && key == "y"
+                app.ExtractionTab.redo();
+            elseif key == "1"
+                app.ExtractionTab.BrushMode.Value = 'AddWire';
+            elseif key == "2"
+                app.ExtractionTab.BrushMode.Value = 'MarkNonHeating';
+            elseif key == "tab"
+                app.LayerMask.Value = ~app.LayerMask.Value;
+                app.refreshAll();
+            end
+        end
+        function scrollWheel(app,event)
+            if app.TabGroup.SelectedTab == app.ExtractionTab.Tab
+                app.ExtractionTab.zoomAtCursor(event.VerticalScrollCount);
+            end
+        end
         function loadDemoProject(app)
             app.Project = app.runBusy('デモ用 HTR を作成しています', ...
                 @()io.createDemoProject());
@@ -249,6 +288,7 @@ classdef HTRMainApp < handle
                 if isequal(name,0), return; end
                 path = fullfile(folder,name);
             end
+            app.ensureTopology(app.Project.items);
             app.runBusy('プロジェクトを保存しています',@()io.saveProject(app.Project,path));
         end
         function exportReport(app, folder)
@@ -273,7 +313,7 @@ classdef HTRMainApp < handle
             fields = {'colorRGB','selectedForCompare','rawImage','rawCarrierMask', ...
                 'rectifiedImage','carrierMask','carrierSizeMM','wireMask', ...
                 'nonHeatingMask','padMask','calibration','wireGraph', ...
-                'circuit','thermal'};
+                'circuit','thermal','wireGraphDirty'};
             for k = 1:numel(fields), copy.(fields{k}) = source.(fields{k}); end
             app.Project.addItem(copy);
             app.SelectedIndex = numel(app.Project.items);
@@ -298,6 +338,22 @@ classdef HTRMainApp < handle
             if ~isempty(app.Figure) && isvalid(app.Figure)
                 app.Figure.CloseRequestFcn = [];
                 delete(app.Figure);
+            end
+        end
+        function tabChanged(app)
+            if app.TabGroup.SelectedTab == app.AnalysisTab.Tab
+                app.ensureTopology(app.currentItem());
+            elseif app.TabGroup.SelectedTab == app.CompareTab.Tab
+                app.ensureTopology(app.Project.selectedItems());
+            end
+            app.refreshAll();
+        end
+        function ensureTopology(app,items)
+            for k = 1:numel(items)
+                if items(k).wireGraphDirty
+                    app.runBusy('配線トポロジーを解析しています', ...
+                        @()items(k).rebuildTopology());
+                end
             end
         end
     end

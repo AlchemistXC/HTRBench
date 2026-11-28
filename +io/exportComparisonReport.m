@@ -54,17 +54,24 @@ elseif string(roi.shape) == "circle"
     theta = linspace(0,2*pi,181)';
     corners = roi.sizeMM(1)/2*[cos(theta),sin(theta)];
 else
-    corners = [roi.polyVerticesMM-roi.centerMM;roi.polyVerticesMM(1,:)-roi.centerMM];
+    vertices = roi.worldVertices();
+    corners = [vertices-roi.centerMM;vertices(1,:)-roi.centerMM];
 end
-rotated = [cosd(roi.angleDeg)*corners(:,1)-sind(roi.angleDeg)*corners(:,2), ...
-    sind(roi.angleDeg)*corners(:,1)+cosd(roi.angleDeg)*corners(:,2)];
+if string(roi.shape) == "poly"
+    rotated = corners;
+else
+    rotated = [cosd(roi.angleDeg)*corners(:,1)-sind(roi.angleDeg)*corners(:,2), ...
+        sind(roi.angleDeg)*corners(:,1)+cosd(roi.angleDeg)*corners(:,2)];
+end
 rotated = rotated+roi.centerMM;
 for segment = 1:size(rotated,1)-1
     overlay = drawSegment(overlay,600+[4,-4].*rotated(segment,:), ...
         600+[4,-4].*rotated(segment+1,:),[20,20,20],3);
 end
 imwrite(overlay,overlayPath);
-paths = struct('csv',csvPath,'curvePNG',curvePath,'overlayPNG',overlayPath);
+htmlPath = io.exportHTMLReport(project,comparison,outputFolder);
+paths = struct('csv',csvPath,'curvePNG',curvePath, ...
+    'overlayPNG',overlayPath,'html',htmlPath);
 end
 
 function canvas = drawSegment(canvas,first,last,color,thickness)

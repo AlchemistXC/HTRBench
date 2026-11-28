@@ -15,6 +15,8 @@ verifyEqual(testCase,string(app.AnalysisTab.ShapeField.ItemsData), ...
     ["rect","circle","poly"]);
 verifyTrue(testCase,any(contains( ...
     string(app.CompareTab.SummaryTable.ColumnName),"ROI内線長")));
+verifyTrue(testCase,contains(string(app.AnalysisTab.KpiROI.Text),"W"));
+verifyFalse(testCase,contains(string(app.AnalysisTab.KpiCopper.Text),"NaN"));
 toolboxError = MException('HTRBench:MissingToolbox', ...
     'Deep Learning Toolbox is required.');
 verifyTrue(testCase,contains(string(ui.localizeError(toolboxError)), ...
@@ -64,6 +66,25 @@ verifyTrue(testCase,isfile(fullfile(folder,'P_ROI_vs_T.png')));
 verifyTrue(testCase,isfile(fullfile(folder,'HTR_overlay.png')));
 end
 
+function testComparisonFormattingAndUncalibratedFields(testCase)
+summary = table(["A";"B"],[1;2],[NaN;NaN],[1;1.5], ...
+    'VariableNames',{'HTR','L_ROI_mm','Q_Cu_W','P_ROI_W'});
+[displayData,labels] = ui.formatComparisonTable(summary,1);
+verifyFalse(testCase,any(contains(string(labels),"Q_Cu")));
+verifyEqual(testCase,displayData{2,3},'+50.0%');
+verifyEqual(testCase,displayData{2,2},'1.50');
+verifyEqual(testCase,displayData{2,4},'2.0');
+app = main_HTRBench('Visible','off');
+closeApp = onCleanup(@()app.close());
+app.addItem();
+item = app.currentItem();
+item.rawImage = uint8(zeros(100,100,3));
+app.refreshAll();
+verifyEqual(testCase,app.CalibrationTab.WidthField.Value,0);
+verifyEqual(testCase,app.CalibrationTab.HeightField.Value,0);
+verifyEqual(testCase,string(app.CalibrationTab.RectifyButton.Enable),"off");
+end
+
 function testDemoExtractionAndRecalibration(testCase)
 app = main_HTRBench('Visible','off');
 closeApp = onCleanup(@()app.close());
@@ -107,4 +128,38 @@ verifyTrue(testCase,item.calibration.isCalibrated);
 verifyTrue(testCase,all(isfinite(item.carrierSizeMM)));
 verifySize(testCase,item.carrierMask, ...
     [size(item.rectifiedImage,1),size(item.rectifiedImage,2)]);
+end
+
+function testEditedMaskRebuildsOnAnalysisAndSave(testCase)
+app = main_HTRBench('Visible','off');
+closeApp = onCleanup(@()app.close());
+app.loadDemoProject();
+app.TabGroup.SelectedTab = app.ExtractionTab.Tab;
+verifyNotEmpty(testCase,app.Figure.WindowKeyPressFcn);
+app.keyPressed(struct('Key','2','Modifier',{{}}));
+verifyEqual(testCase,string(app.ExtractionTab.BrushMode.Value), ...
+    "MarkNonHeating");
+app.keyPressed(struct('Key','1','Modifier',{{}}));
+verifyEqual(testCase,string(app.ExtractionTab.BrushMode.Value),"AddWire");
+app.ExtractionTab.runClassical();
+item = app.currentItem();
+verifyTrue(testCase,item.wireGraphDirty);
+verifyEmpty(testCase,item.wireGraph.edges);
+app.TabGroup.SelectedTab = app.AnalysisTab.Tab;
+verifyNotEmpty(testCase,app.TabGroup.SelectionChangedFcn);
+app.tabChanged();
+verifyFalse(testCase,item.wireGraphDirty);
+verifyNotEmpty(testCase,item.wireGraph.edges);
+app.TabGroup.SelectedTab = app.ExtractionTab.Tab;
+app.ExtractionTab.runClassical();
+verifyTrue(testCase,item.wireGraphDirty);
+path = [tempname,'.mat'];
+cleanup = onCleanup(@()deleteIfPresent(path));
+app.saveProject(path);
+verifyFalse(testCase,item.wireGraphDirty);
+verifyTrue(testCase,isfile(path));
+end
+
+function deleteIfPresent(path)
+if isfile(path), delete(path); end
 end

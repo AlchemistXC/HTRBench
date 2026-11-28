@@ -15,6 +15,7 @@ classdef HTRItem < handle
         padMask = []
         calibration = model.CalibrationSpec()
         wireGraph = model.WireGraph()
+        wireGraphDirty = false
         circuit = model.CircuitSpec()
         thermal = model.ThermalData()
     end
@@ -49,6 +50,16 @@ classdef HTRItem < handle
                 error('HTRBench:InvalidItem', ...
                     'Raw carrier mask size must match the source image.');
             end
+        end
+        function rebuildTopology(obj)
+            if ~obj.wireGraphDirty, return; end
+            if isempty(obj.wireMask) || ~obj.calibration.isCalibrated
+                error('HTRBench:MissingMask', ...
+                    'Calibrate the HTR and extract a wire mask before rebuilding topology.');
+            end
+            obj.wireGraph = vision.skeletonToWireGraph(obj.wireMask, ...
+                obj.calibration,obj.nonHeatingMask);
+            obj.wireGraphDirty = false;
         end
     end
 end

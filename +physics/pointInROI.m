@@ -18,9 +18,8 @@ switch string(roi.shape)
         inside = hypot(local(:,1),local(:,2)) <= roi.sizeMM(1)/2;
     case "poly"
         vertices = roi.polyVerticesMM-roi.centerMM;
-        rotated = [c*vertices(:,1)+s*vertices(:,2), ...
-            -s*vertices(:,1)+c*vertices(:,2)];
-        inside = inpolygon(local(:,1),local(:,2),rotated(:,1),rotated(:,2));
+        inside = inpolygon(local(:,1),local(:,2), ...
+            vertices(:,1),vertices(:,2));
     otherwise
         error('HTRBench:InvalidROI', 'Unknown ROI shape.');
 end

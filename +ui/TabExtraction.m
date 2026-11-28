@@ -16,6 +16,8 @@ classdef TabExtraction < handle
         StateItemID = ""
         IsDrawing = false
         Stroke = zeros(0,2)
+        ActiveBrushMode = "AddWire"
+        CursorHandle
     end
     methods
         function view = TabExtraction(app,parent)
@@ -83,7 +85,7 @@ classdef TabExtraction < handle
             view.button(controls,12,'やり直す',@()view.redo());
             view.button(controls,13,'学習用パッチを出力',@()view.exportPatches());
             helpLabel = uilabel(controls,'Text', ...
-                '画像上をドラッグして修正します。移動・拡大は軸ツールバーを使用してください。', ...
+                '左ドラッグで描画、右ドラッグで消去。ホイールで拡大、Ctrl+Z/Y で戻す・やり直す。', ...
                 'WordWrap','on');
             helpLabel.Layout.Row = 14;
             helpLabel.Layout.Column = [1,2];
@@ -134,7 +136,7 @@ classdef TabExtraction < handle
                     pts = vision.physicalMMToPx(item.wireGraph.edges(k).ptsMM, ...
                         item.calibration);
                     if item.wireGraph.edges(k).isHeating
-                        color = [0,0.75,0.25];
+                        color = [0,0.82,0.94];
                     else
                         color = [0.5,0.5,0.5];
                     end
@@ -149,6 +151,9 @@ classdef TabExtraction < handle
             if view.App.LayerDatum.Value
                 ui.drawDatumAxes(view.Axes,item.calibration);
             end
+            ui.drawScaleBar(view.Axes,item.calibration);
+            view.CursorHandle = plot(view.Axes,nan,nan,'--', ...
+                'Color',[0,0.85,1],'LineWidth',1,'HitTest','off');
             hold(view.Axes,'off');
         end
         function runClassical(view)
@@ -166,6 +171,7 @@ classdef TabExtraction < handle
                 item.nonHeatingMask = false(size(item.wireMask));
             end
             item.wireGraph = model.WireGraph();
+            item.wireGraphDirty = true;
             view.App.refreshAll();
         end
         function runONNX(view)
@@ -179,6 +185,7 @@ classdef TabExtraction < handle
                 item.nonHeatingMask = false(size(item.wireMask));
             end
             item.wireGraph = model.WireGraph();
+            item.wireGraphDirty = true;
             view.App.refreshAll();
         end
         function buildGraph(view)
@@ -187,13 +194,22 @@ classdef TabExtraction < handle
                 error('HTRBench:MissingMask', ...
                     '先に発熱線マスクを抽出または描画してください。');
             end
-            item.wireGraph = view.App.runBusy('配線トポロジーを解析しています', ...
-                @()vision.skeletonToWireGraph(item.wireMask,item.calibration, ...
-                item.nonHeatingMask));
+            item.wireGraphDirty = true;
+            view.App.runBusy('配線トポロジーを解析しています', ...
+                @()item.rebuildTopology());
             view.App.refreshAll();
         end
         function beginStroke(view)
             if string(view.BrushMode.Value) == "PanZoom", return; end
+            view.ActiveBrushMode = string(view.BrushMode.Value);
+            if strcmp(view.App.Figure.SelectionType,'alt')
+                if view.ActiveBrushMode == "MarkNonHeating" || ...
+                        view.ActiveBrushMode == "EraseNonHeating"
+                    view.ActiveBrushMode = "EraseNonHeating";
+                else
+                    view.ActiveBrushMode = "EraseWire";
+                end
+            end
             item = view.requireRectified();
             if isempty(item.wireMask)
                 item.wireMask = false(size(item.rectifiedImage,1), ...
@@ -210,10 +226,11 @@ classdef TabExtraction < handle
             if view.IsDrawing
                 view.Stroke(end+1,:) = view.currentPoint();
             end
+            view.updateCursor();
         end
         function finishStroke(view)
             view.App.Figure.WindowButtonMotionFcn = ...
-                @(~,~)view.App.guarded(@()view.App.updateMouseStatus());
+                @(~,~)view.App.guarded(@()view.App.mouseMoved());
             view.App.Figure.WindowButtonUpFcn = [];
             if ~view.IsDrawing, return; end
             view.IsDrawing = false;
@@ -221,8 +238,9 @@ classdef TabExtraction < handle
             view.Stroke(end+1,:) = view.currentPoint();
             [item.wireMask,item.nonHeatingMask] = vision.editMaskBrush( ...
                 item.wireMask,item.nonHeatingMask,view.Stroke, ...
-                view.BrushRadius.Value,string(view.BrushMode.Value));
+                view.BrushRadius.Value,view.ActiveBrushMode);
             item.wireGraph = model.WireGraph();
+            item.wireGraphDirty = true;
             view.App.refreshAll();
         end
         function undo(view)
@@ -239,6 +257,7 @@ classdef TabExtraction < handle
             item.wireMask = previous.wireMask;
             item.nonHeatingMask = previous.nonHeatingMask;
             item.wireGraph = model.WireGraph();
+            item.wireGraphDirty = true;
             view.App.refreshAll();
         end
         function redo(view)
@@ -255,6 +274,7 @@ classdef TabExtraction < handle
             item.wireMask = next.wireMask;
             item.nonHeatingMask = next.nonHeatingMask;
             item.wireGraph = model.WireGraph();
+            item.wireGraphDirty = true;
             view.App.refreshAll();
         end
         function exportPatches(view,folder)
@@ -265,6 +285,39 @@ classdef TabExtraction < handle
             end
             view.App.runBusy('学習用パッチを出力しています', ...
                 @()io.exportTrainingPatch(item,folder));
+        end
+        function updateCursor(view)
+            if isempty(view.CursorHandle) || ~isvalid(view.CursorHandle)
+                return;
+            end
+            center = view.currentPoint();
+            limitsX = view.Axes.XLim;
+            limitsY = view.Axes.YLim;
+            if any(~isfinite(center)) || center(1) < min(limitsX) || ...
+                    center(1) > max(limitsX) || center(2) < min(limitsY) || ...
+                    center(2) > max(limitsY)
+                view.CursorHandle.XData = nan;
+                view.CursorHandle.YData = nan;
+                return;
+            end
+            angles = linspace(0,2*pi,49);
+            radius = view.BrushRadius.Value;
+            view.CursorHandle.XData = center(1)+radius*cos(angles);
+            view.CursorHandle.YData = center(2)+radius*sin(angles);
+        end
+        function zoomAtCursor(view,scrollCount)
+            center = view.currentPoint();
+            if any(~isfinite(center)), return; end
+            xLimits = view.Axes.XLim;
+            yLimits = view.Axes.YLim;
+            if center(1) < min(xLimits) || center(1) > max(xLimits) || ...
+                    center(2) < min(yLimits) || center(2) > max(yLimits)
+                return;
+            end
+            factor = 1.18^scrollCount;
+            view.Axes.XLim = center(1)+(xLimits-center(1))*factor;
+            view.Axes.YLim = center(2)+(yLimits-center(2))*factor;
+            view.updateCursor();
         end
     end
     methods (Access = private)
@@ -278,6 +331,10 @@ classdef TabExtraction < handle
                 'ButtonPushedFcn',@(~,~)view.App.guarded(callback));
             control.Layout.Row = row;
             control.Layout.Column = [1,2];
+            if row == 8 || row == 10
+                control.BackgroundColor = [0.12,0.43,0.68];
+                control.FontColor = [1,1,1];
+            end
         end
         function item = requireRectified(view)
             item = view.App.currentItem();

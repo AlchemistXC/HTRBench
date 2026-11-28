@@ -1,0 +1,76 @@
+function mapping = suggestLoggerColumns(data)
+%SUGGESTLOGGERCOLUMNS Match common Chinese, Japanese and English headings.
+if ~istable(data)
+    error('HTRBench:InvalidLogger','Expected a logger table.');
+end
+names = string(data.Properties.VariableNames);
+clean = lower(regexprep(names,'[\s_\-\(\)\[\]/.°℃]',''));
+mapping = struct();
+mapping.time = choose(names,clean, ...
+    ["t","time","times","timems","elapsedtime","elapsedtimes", ...
+    "seconds","时间","时间秒","时间ms","時間","時間秒","時間ms","時刻"]);
+mapping.voltage = choose(names,clean, ...
+    ["v","vv","voltage","voltagev","voltagemv","volt", ...
+    "电压","电压v","电压mv","電圧","電圧v","電圧mv"]);
+mapping.current = choose(names,clean, ...
+    ["i","ia","current","currenta","currentma", ...
+    "电流","电流a","电流ma","電流","電流a","電流ma"]);
+mapping.wireTemp = choose(names,clean, ...
+    ["twire","twirec","twirek","wiretemp", ...
+    "wiretemperature","线温","发热丝温度", ...
+    "線温","発熱線温度","発熱線温度c","発熱線温度k"]);
+mapping.copperTemp = choose(names,clean, ...
+    ["tcu","tcuc","tcuk","coppertemp", ...
+    "coppertemperature","铜板温度","铜板温度c","铜板温度k", ...
+    "銅板温度","銅板温度c","銅板温度k"]);
+mapping.ambientTemp = choose(names,clean, ...
+    ["tamb","tambc","ambienttemp","ambienttemperature", ...
+    "环境温度","周围温度","環境温度","周囲温度","外気温"]);
+mapping.units = struct('time',unitFor(mapping.time,"time"), ...
+    'voltage',unitFor(mapping.voltage,"voltage"), ...
+    'current',unitFor(mapping.current,"current"), ...
+    'wireTemp',unitFor(mapping.wireTemp,"temperature"), ...
+    'copperTemp',unitFor(mapping.copperTemp,"temperature"), ...
+    'ambientTemp',unitFor(mapping.ambientTemp,"temperature"));
+end
+
+function name = choose(names,clean,aliases)
+name = "";
+for k = 1:numel(aliases)
+    index = find(clean == lower(aliases(k)),1);
+    if ~isempty(index)
+        name = names(index);
+        return;
+    end
+end
+end
+
+function unit = unitFor(header,kind)
+name = lower(regexprep(string(header),'\s',''));
+switch kind
+    case "time"
+        unit = "s";
+        if endsWith(name,"ms") || contains(name,"(ms)") || ...
+                contains(name,"[ms]")
+            unit = "ms";
+        end
+    case "voltage"
+        unit = "V";
+        if endsWith(name,"mv") || contains(name,"(mv)") || ...
+                contains(name,"[mv]")
+            unit = "mV";
+        end
+    case "current"
+        unit = "A";
+        if endsWith(name,"ma") || contains(name,"(ma)") || ...
+                contains(name,"[ma]")
+            unit = "mA";
+        end
+    otherwise
+        unit = "C";
+        if endsWith(name,"(k)") || endsWith(name,"[k]") || ...
+                endsWith(name,"_k")
+            unit = "K";
+        end
+end
+end

@@ -12,8 +12,11 @@ timeS = thermal.t_s(:);
 temperatureC = thermal.T_cu_C(:);
 sampleCount = numel(timeS);
 window = min(9,2*floor((sampleCount-1)/2)+1);
+intervals = diff(timeS);
+uniformTime = max(abs(intervals-median(intervals))) <= ...
+    1e-3*median(intervals);
 if window >= 5 && exist('sgolayfilt','file') == 2 && ...
-        license('test','Signal_Toolbox')
+        license('test','Signal_Toolbox') && uniformTime
     smoothC = sgolayfilt(temperatureC,2,window);
 else
     smoothC = zeros(size(temperatureC));

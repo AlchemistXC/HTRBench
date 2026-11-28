@@ -14,6 +14,10 @@ classdef TabCalibration < handle
         Reference1Field
         Reference2Field
         CarrierLabel
+        AutoScaleButton
+        RectifyButton
+        DatumButton
+        PresentedItemID = ""
     end
     methods
         function view = TabCalibration(app,parent)
@@ -31,19 +35,34 @@ classdef TabCalibration < handle
             controls.Padding = [4,4,4,4];
             controls.RowHeight = [repmat({28},1,5),repmat({32},1,8), ...
                 {32,28,28,28,42,60}];
-            view.WidthField = view.numeric(controls,1,'幅 (mm)',150);
-            view.HeightField = view.numeric(controls,2,'高さ (mm)',150);
+            view.WidthField = view.numeric(controls,1,'既知矩形の幅 (mm)',0);
+            view.HeightField = view.numeric(controls,2,'既知矩形の高さ (mm)',0);
             view.ResolutionField = view.numeric(controls,3,'px/mm',4);
             view.Reference1Field = view.numeric(controls,4,'基準線 1 (mm)',0);
             view.Reference2Field = view.numeric(controls,5,'基準線 2 (mm)',0);
+            view.WidthField.ValueChangedFcn = ...
+                @(~,~)app.guarded(@()view.refreshActions());
+            view.HeightField.ValueChangedFcn = ...
+                @(~,~)app.guarded(@()view.refreshActions());
+            view.Reference1Field.ValueChangedFcn = ...
+                @(~,~)app.guarded(@()view.refreshActions());
+            view.Reference2Field.ValueChangedFcn = ...
+                @(~,~)app.guarded(@()view.refreshActions());
             view.button(controls,6,'写真を読み込む',@()view.loadImage());
             view.button(controls,7,'載体輪郭を自動検出',@()view.detectCarrier());
             view.button(controls,8,'載体輪郭を手動修正',@()view.drawCarrier());
             view.button(controls,9,'基準線 2 本を指定',@()view.pickReferences());
-            view.button(controls,10,'2 本の距離で尺度を自動設定',@()view.autoScale());
+            view.AutoScaleButton = view.button(controls,10, ...
+                '2 本の距離で尺度を自動設定',@()view.autoScale());
             view.button(controls,11,'四点を指定・再指定',@()view.pickCorners());
-            view.button(controls,12,'四点で透視補正を実行',@()view.rectify());
-            view.button(controls,13,'原点とX軸を指定',@()view.pickDatum());
+            view.RectifyButton = view.button(controls,12, ...
+                '四点で透視補正を実行',@()view.rectify());
+            view.DatumButton = view.button(controls,13, ...
+                '原点とX軸を指定',@()view.pickDatum());
+            view.AutoScaleButton.BackgroundColor = [0.12,0.40,0.66];
+            view.AutoScaleButton.FontColor = [1,1,1];
+            view.RectifyButton.BackgroundColor = [0.12,0.48,0.68];
+            view.RectifyButton.FontColor = [1,1,1];
             view.DisplayField = uidropdown(controls, ...
                 'Items',{'元画像','正射画像'},'ItemsData',{'Raw','Rectified'}, ...
                 'Value','Raw','ValueChangedFcn',@(~,~)app.guarded(@()view.refresh()));
@@ -68,6 +87,10 @@ classdef TabCalibration < handle
             if isempty(item) || isempty(item.rawImage)
                 title(view.Axes,'写真またはデモを読み込んでください');
                 view.CarrierLabel.Text = '載体: 未検出';
+                view.PresentedItemID = "";
+                view.WidthField.Value = 0;
+                view.HeightField.Value = 0;
+                view.refreshActions();
                 return;
             end
             showRectified = strcmp(view.DisplayField.Value,'Rectified') && ...
@@ -123,10 +146,23 @@ classdef TabCalibration < handle
                 if view.App.LayerDatum.Value
                     ui.drawDatumAxes(view.Axes,item.calibration);
                 end
+                ui.drawScaleBar(view.Axes,item.calibration);
             end
             hold(view.Axes,'off');
-            view.WidthField.Value = item.calibration.widthMM;
-            view.HeightField.Value = item.calibration.heightMM;
+            if view.PresentedItemID ~= item.id
+                view.PresentedItemID = item.id;
+                if item.calibration.isCalibrated || ...
+                        ~isempty(item.calibration.movingPtsPx)
+                    view.WidthField.Value = item.calibration.widthMM;
+                    view.HeightField.Value = item.calibration.heightMM;
+                else
+                    view.WidthField.Value = 0;
+                    view.HeightField.Value = 0;
+                end
+            elseif item.calibration.isCalibrated
+                view.WidthField.Value = item.calibration.widthMM;
+                view.HeightField.Value = item.calibration.heightMM;
+            end
             view.ResolutionField.Value = item.calibration.pxPerMm;
             view.OriginXField.Value = origin(1);
             view.OriginYField.Value = origin(2);
@@ -150,6 +186,19 @@ classdef TabCalibration < handle
             else
                 view.CarrierLabel.Text = '載体輪郭を検出済み。尺度設定後に寸法を表示します。';
             end
+            view.refreshActions();
+        end
+        function refreshActions(view)
+            item = view.App.currentItem();
+            hasImage = ~isempty(item) && ~isempty(item.rawImage);
+            canScale = hasImage && size(item.calibration.referencePairsPx,1) == 4 && ...
+                view.Reference1Field.Value > 0 && view.Reference2Field.Value > 0;
+            canRectify = hasImage && size(item.calibration.movingPtsPx,1) == 4 && ...
+                view.WidthField.Value > 0 && view.HeightField.Value > 0;
+            view.AutoScaleButton.Enable = matlab.lang.OnOffSwitchState(canScale);
+            view.RectifyButton.Enable = matlab.lang.OnOffSwitchState(canRectify);
+            view.DatumButton.Enable = matlab.lang.OnOffSwitchState( ...
+                hasImage && item.calibration.isCalibrated);
         end
         function loadImage(view)
             item = view.App.currentItem();
@@ -175,7 +224,9 @@ classdef TabCalibration < handle
             item.wireMask = [];
             item.nonHeatingMask = [];
             item.wireGraph = model.WireGraph();
+            item.wireGraphDirty = false;
             item.calibration = model.CalibrationSpec();
+            view.PresentedItemID = "";
             view.Reference1Field.Value = 0;
             view.Reference2Field.Value = 0;
             view.DisplayField.Value = 'Raw';
@@ -226,12 +277,14 @@ classdef TabCalibration < handle
         function pickCorners(view)
             item = view.requireImage();
             dimensionsMM = [view.WidthField.Value,view.HeightField.Value];
-            if all(dimensionsMM > 0)
-                calibration = item.calibration;
-                calibration.widthMM = dimensionsMM(1);
-                calibration.heightMM = dimensionsMM(2);
-                item.calibration = calibration;
+            if any(dimensionsMM <= 0)
+                error('HTRBench:InvalidCalibration', ...
+                    '四点を指定する前に既知矩形の実測幅と高さを入力してください。');
             end
+            calibration = item.calibration;
+            calibration.widthMM = dimensionsMM(1);
+            calibration.heightMM = dimensionsMM(2);
+            item.calibration = calibration;
             view.DisplayField.Value = 'Raw';
             view.refresh();
             corners = zeros(4,2);
@@ -333,6 +386,7 @@ classdef TabCalibration < handle
             item.wireMask = [];
             item.nonHeatingMask = [];
             item.wireGraph = model.WireGraph();
+            item.wireGraphDirty = false;
             view.DisplayField.Value = 'Rectified';
             view.App.refreshAll();
             if isfinite(calibration.scaleMismatchPct) && ...
@@ -365,7 +419,7 @@ classdef TabCalibration < handle
             field.Layout.Row = row;
             field.Layout.Column = 2;
         end
-        function button(view,layout,row,label,callback)
+        function control = button(view,layout,row,label,callback)
             control = uibutton(layout,'Text',label, ...
                 'ButtonPushedFcn',@(~,~)view.App.guarded(callback));
             control.Layout.Row = row;

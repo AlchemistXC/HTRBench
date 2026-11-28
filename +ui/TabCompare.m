@@ -10,6 +10,8 @@ classdef TabCompare < handle
         TimeEndField
         CurveModeField
         ReferencePowerField
+        BaselineField
+        BaselineIndex = 1
     end
     methods
         function view = TabCompare(app,parent)
@@ -56,6 +58,14 @@ classdef TabCompare < handle
                 @(~,~)app.guarded(@()view.changeReference()));
             view.ReferencePowerField.Layout.Row = 2;
             view.ReferencePowerField.Layout.Column = 2;
+            baselineLabel = uilabel(controls,'Text','基準 HTR');
+            baselineLabel.Layout.Row = 2;
+            baselineLabel.Layout.Column = 3;
+            view.BaselineField = uidropdown(controls, ...
+                'Items',{'—'},'ItemsData',1, ...
+                'ValueChangedFcn',@(~,~)app.guarded(@()view.changeBaseline()));
+            view.BaselineField.Layout.Row = 2;
+            view.BaselineField.Layout.Column = [4,5];
             view.CurveAxes = uiaxes(right);
             view.CurveAxes.Layout.Row = 2;
             title(view.CurveAxes,'P_ROI(T) の比較');
@@ -65,7 +75,7 @@ classdef TabCompare < handle
             actions = uigridlayout(bottom,[1,2]);
             actions.Layout.Row = 1;
             actions.ColumnWidth = {180,'1x'};
-            uibutton(actions,'Text','CSV・PNG を出力', ...
+            uibutton(actions,'Text','レポート一式を出力', ...
                 'ButtonPushedFcn',@(~,~)app.guarded(@()app.exportReport()));
             view.SummaryTable = uitable(bottom);
             view.SummaryTable.Layout.Row = 2;
@@ -82,6 +92,10 @@ classdef TabCompare < handle
             view.App.Project.referencePowerW = view.ReferencePowerField.Value;
             view.refresh();
         end
+        function changeBaseline(view)
+            view.BaselineIndex = view.BaselineField.Value;
+            view.refresh();
+        end
         function refresh(view)
             cla(view.OverlayAxes);
             cla(view.CurveAxes);
@@ -93,6 +107,10 @@ classdef TabCompare < handle
                 title(view.OverlayAxes,'比較する HTR を選択してください');
                 return;
             end
+            view.BaselineIndex = min(max(1,view.BaselineIndex),numel(items));
+            view.BaselineField.Items = cellstr(string({items.name}));
+            view.BaselineField.ItemsData = 1:numel(items);
+            view.BaselineField.Value = view.BaselineIndex;
             if any(arrayfun(@(item) isempty(item.wireGraph.edges),items))
                 title(view.OverlayAxes, ...
                     '選択した HTR の配線トポロジーを作成してください');
@@ -177,9 +195,10 @@ classdef TabCompare < handle
             ylabel(view.CurveAxes,'P_ROI (W)');
             title(view.CurveAxes,'ROI 内の発生電熱');
             legend(view.CurveAxes,labels,'Location','best');
-            view.SummaryTable.Data = comparison.summary;
-            view.SummaryTable.ColumnName = ui.comparisonColumnNames( ...
-                comparison.summary.Properties.VariableNames);
+            [displayData,columnLabels] = ui.formatComparisonTable( ...
+                comparison.summary,view.BaselineIndex);
+            view.SummaryTable.Data = displayData;
+            view.SummaryTable.ColumnName = columnLabels;
         end
     end
     methods (Access = private)

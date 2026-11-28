@@ -4,6 +4,10 @@ if ~isa(project, 'model.HTRProject')
     error('HTRBench:InvalidProject', 'Expected model.HTRProject.');
 end
 project.validate();
+if any(arrayfun(@(item) item.wireGraphDirty,project.items))
+    error('HTRBench:StaleTopology', ...
+        'Rebuild edited wire topology before saving the project.');
+end
 filePath = char(string(filePath));
 if isempty(filePath)
     error('HTRBench:InvalidPath', 'Project path cannot be empty.');

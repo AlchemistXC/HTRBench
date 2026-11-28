@@ -7,7 +7,11 @@ classdef TabAnalysis < handle
         TempAxes
         TimeAxes
         MetricsTable
+        KpiROI
+        KpiDiffused
+        KpiCopper
         ROIHandle
+        Prepared = []
         IsSyncing = false
         XField
         YField
@@ -29,7 +33,7 @@ classdef TabAnalysis < handle
             view.App = app;
             view.Tab = uitab(parent,'Title','3  解析');
             outer = uigridlayout(view.Tab,[2,1]);
-            outer.RowHeight = {'2x','1x'};
+            outer.RowHeight = {'2.6x','1x'};
             top = uigridlayout(outer,[1,2]);
             top.Layout.Row = 1;
             top.ColumnWidth = {'3x',370};
@@ -38,7 +42,7 @@ classdef TabAnalysis < handle
             controls = uigridlayout(top,[12,4]);
             controls.Layout.Column = 2;
             controls.ColumnWidth = {65,'1x',65,'1x'};
-            controls.RowHeight = [repmat({26},1,11), {'1x'}];
+            controls.RowHeight = [repmat({26},1,10),{62},{'1x'}];
             controls.RowSpacing = 3;
             controls.Padding = [4,4,4,4];
             view.XField = view.numeric(controls,1,1,'X (mm)',0);
@@ -81,11 +85,20 @@ classdef TabAnalysis < handle
                 @()view.editBranchMapping());
             view.button(controls,10,[1,4],'多角形 ROI を画像上に描く', ...
                 @()view.drawPolygonROI());
-            heading = uilabel(controls,'Text', ...
-                '銅板 ROI 指標 | P_ROI / P_diffused / Q_Cu', ...
-                'FontWeight','bold');
-            heading.Layout.Row = 11;
-            heading.Layout.Column = [1,4];
+            kpiRow = uigridlayout(controls,[1,3]);
+            kpiRow.Layout.Row = 11;
+            kpiRow.Layout.Column = [1,4];
+            kpiRow.ColumnWidth = {'1x','1x','1x'};
+            kpiRow.Padding = [0,0,0,0];
+            kpiRow.ColumnSpacing = 4;
+            view.KpiROI = view.kpi(kpiRow,1,'P_ROI', ...
+                [0.08,0.28,0.38]);
+            view.KpiDiffused = view.kpi(kpiRow,2,'P_diffused', ...
+                [0.27,0.22,0.12]);
+            view.KpiCopper = view.kpi(kpiRow,3,'Q_Cu', ...
+                [0.28,0.15,0.22]);
+            view.KpiCopper.ButtonPushedFcn = ...
+                @(~,~)view.App.guarded(@()view.completeCopperData());
             view.MetricsTable = uitable(controls,'ColumnName',{'指標','値'}, ...
                 'ColumnEditable',[false,false]);
             view.MetricsTable.Layout.Row = 12;
@@ -105,6 +118,7 @@ classdef TabAnalysis < handle
         end
         function refresh(view)
             item = view.App.currentItem();
+            view.Prepared = [];
             if ~isempty(view.ROIHandle) && isvalid(view.ROIHandle)
                 delete(view.ROIHandle);
             end
@@ -113,6 +127,9 @@ classdef TabAnalysis < handle
             cla(view.TempAxes);
             cla(view.TimeAxes);
             view.MetricsTable.Data = cell(0,2);
+            view.KpiROI.Text = '—';
+            view.KpiDiffused.Text = '—';
+            view.KpiCopper.Text = 'データを入力';
             if isempty(item) || isempty(item.rectifiedImage)
                 title(view.ImageAxes, ...
                     '写真を透視補正するか、デモを読み込んでください');
@@ -137,8 +154,11 @@ classdef TabAnalysis < handle
             view.IsSyncing = false;
             hasGraph = ~isempty(item.wireGraph.edges);
             if hasGraph
-                metric = physics.evaluateROIMetrics(item,roi, ...
+                view.Prepared = physics.prepareROIEvaluation(item, ...
                     item.circuit.T_ref_C,item.circuit.V_rated_V);
+                metric = physics.evaluateROIMetrics(item,roi, ...
+                    item.circuit.T_ref_C,item.circuit.V_rated_V,view.Prepared);
+                metric = view.attachCopperEstimate(item,metric);
             else
                 metric = [];
             end
@@ -206,6 +226,8 @@ classdef TabAnalysis < handle
             elseif string(roi.shape) == "poly"
                 roi.polyVerticesMM = vision.pxToPhysicalMM( ...
                     view.ROIHandle.Position,item.calibration);
+                roi.sizeMM = max(roi.polyVerticesMM,[],1)- ...
+                    min(roi.polyVerticesMM,[],1);
                 centerPx = mean(view.ROIHandle.Position,1);
                 roi.angleDeg = 0;
             else
@@ -227,9 +249,24 @@ classdef TabAnalysis < handle
             view.HField.Value = roi.sizeMM(2);
             view.AngleField.Value = roi.angleDeg;
             view.IsSyncing = false;
-            if refreshMetrics && ~isempty(item.wireGraph.edges)
-                view.updateMetrics(item,physics.evaluateROIMetrics(item,roi, ...
-                    item.circuit.T_ref_C,item.circuit.V_rated_V));
+            if ~isempty(item.wireGraph.edges) && ~isempty(view.Prepared)
+                if refreshMetrics
+                    metric = physics.evaluateROIMetrics(item,roi, ...
+                        item.circuit.T_ref_C,item.circuit.V_rated_V,view.Prepared);
+                    metric = view.attachCopperEstimate(item,metric);
+                    view.updateMetrics(item,metric);
+                else
+                    preview = physics.previewROIMetrics(item,roi,view.Prepared);
+                    values = view.MetricsTable.Data;
+                    if size(values,1) >= 4
+                        values{1,2} = sprintf('%.5g',preview.L_ROI_mm);
+                        values{3,2} = sprintf('%.5g',preview.P_ROI_W);
+                        values{4,2} = sprintf('%.5g',preview.P_diffused_W);
+                        view.MetricsTable.Data = values;
+                    end
+                    view.KpiROI.Text = sprintf('%.2f W',preview.P_ROI_W);
+                    view.KpiDiffused.Text = sprintf('%.2f W',preview.P_diffused_W);
+                end
             end
             if refreshMetrics
                 view.App.CompareTab.refresh();
@@ -240,10 +277,23 @@ classdef TabAnalysis < handle
             if isempty(item), return; end
             [name,folder] = uigetfile('*.csv','ロガー CSV を読み込む');
             if isequal(name,0), return; end
-            imported = view.App.runBusy('ロガー CSV を読み込んでいます', ...
-                @()io.importLoggerCSV(fullfile(folder,name)));
+            data = view.App.runBusy('ロガー CSV を読み込んでいます', ...
+                @()io.readLoggerTable(fullfile(folder,name),"auto"));
+            mapping = io.suggestLoggerColumns(data);
+            if strcmp(view.App.Figure.Visible,'on')
+                [mapping,accepted] = ui.mapLoggerColumns( ...
+                    view.App.Figure,data,mapping);
+                if ~accepted, return; end
+            end
+            imported = io.importLoggerCSV(data,mapping);
             imported.sigma_mm = item.thermal.sigma_mm;
             imported.eta_transfer = item.thermal.eta_transfer;
+            imported.diffusionMode = item.thermal.diffusionMode;
+            imported.C_th_J_K = item.thermal.C_th_J_K;
+            imported.R_th_K_W = item.thermal.R_th_K_W;
+            imported.m_cu_kg = item.thermal.m_cu_kg;
+            imported.cp_cu_J_kgK = item.thermal.cp_cu_J_kgK;
+            imported.R_loss_K_W = item.thermal.R_loss_K_W;
             item.thermal = imported;
             view.App.refreshAll();
         end
@@ -372,7 +422,7 @@ classdef TabAnalysis < handle
                     pointsPx = vision.physicalMMToPx(item.wireGraph.edges(k).ptsMM, ...
                         item.calibration);
                     if item.wireGraph.edges(k).isHeating
-                        edgeColor = [0,0.72,0.2];
+                        edgeColor = [0,0.82,0.94];
                     else
                         edgeColor = [0.5,0.5,0.5];
                     end
@@ -386,6 +436,7 @@ classdef TabAnalysis < handle
             if view.App.LayerDatum.Value
                 ui.drawDatumAxes(view.ImageAxes,item.calibration);
             end
+            ui.drawScaleBar(view.ImageAxes,item.calibration);
             hold(view.ImageAxes,'off');
         end
         function createROI(view,item,roi)
@@ -408,7 +459,7 @@ classdef TabAnalysis < handle
                         'Radius',roi.sizeMM(1)*item.calibration.pxPerMm/2, ...
                         'Color',[1,0.55,0]);
                 case "poly"
-                    positions = vision.physicalMMToPx(roi.polyVerticesMM, ...
+                    positions = vision.physicalMMToPx(roi.worldVertices(), ...
                         item.calibration);
                     view.ROIHandle = drawpolygon(view.ImageAxes, ...
                         'Position',positions,'Color',[1,0.55,0]);
@@ -418,7 +469,8 @@ classdef TabAnalysis < handle
             addlistener(view.ROIHandle,'MovingROI', ...
                 @(~,~)view.App.guarded(@()view.roiMoved(false)));
         end
-        function updateMetrics(view,item,metric)
+        function updateMetrics(view,item,metric,updateCurves)
+            if nargin < 4, updateCurves = true; end
             labels = {'ROI内線長 (mm)';'ROI抵抗 (Ω)';'P_ROI (W)'; ...
                 'P_diffused (W)';'Q_Cu (W)';'局所出力比 (%)'; ...
                 '面積当たり出力 (W/cm²)';'面積当たり出力 (W/m²)'; ...
@@ -429,7 +481,17 @@ classdef TabAnalysis < handle
                 metric.powerDensity_W_cm2;metric.powerDensity_W_m2; ...
                 metric.d_min_mm;metric.CV_internal; ...
                 metric.LR_diff_pct;metric.TB_diff_pct];
-            view.MetricsTable.Data = [labels,cellstr(compose('%.5g',values))];
+            formatted = cellstr(compose('%.5g',values));
+            formatted(~isfinite(values)) = {'—'};
+            view.MetricsTable.Data = [labels,formatted];
+            view.KpiROI.Text = sprintf('%.2f W',metric.P_ROI_W);
+            view.KpiDiffused.Text = sprintf('%.2f W',metric.P_diffused_W);
+            if isfinite(metric.Q_Cu_W)
+                view.KpiCopper.Text = sprintf('%.2f W',metric.Q_Cu_W);
+            else
+                view.KpiCopper.Text = 'データを入力';
+            end
+            if ~updateCurves, return; end
             curve = physics.computePowerVsTemp(item.wireGraph,item.circuit, ...
                 (20:5:100)',item.circuit.V_eval_list_V);
             lengths = [item.wireGraph.edges.lengthMM]';
@@ -459,6 +521,56 @@ classdef TabAnalysis < handle
             else
                 title(view.TimeAxes,'P(t) / E(t) にはロガー CSV を読み込んでください');
             end
+        end
+        function completeCopperData(view)
+            item = view.App.currentItem();
+            if isempty(item), return; end
+            if isempty(item.thermal.T_cu_C)
+                view.importLogger();
+            else
+                view.editCopperParameters();
+            end
+        end
+        function editCopperParameters(view)
+            item = view.App.currentItem();
+            if isempty(item), return; end
+            values = [item.thermal.m_cu_kg, ...
+                item.thermal.cp_cu_J_kgK,item.thermal.R_loss_K_W];
+            values(~isfinite(values)) = 0;
+            initial = sprintf('%.4g, %.4g, %.4g',values);
+            [answer,accepted] = ui.promptText(view.App.Figure, ...
+                '銅板熱定数','質量 kg, 比熱 J/(kg K), 放熱熱抵抗 K/W',initial);
+            if ~accepted, return; end
+            numbers = str2double(split(string(answer),','));
+            if numel(numbers) ~= 3 || any(~isfinite(numbers)) || any(numbers <= 0)
+                error('HTRBench:InvalidThermalData', ...
+                    'Enter three positive values: copper mass, heat capacity, loss resistance.');
+            end
+            item.thermal.m_cu_kg = numbers(1);
+            item.thermal.cp_cu_J_kgK = numbers(2);
+            item.thermal.R_loss_K_W = numbers(3);
+            item.thermal.validate();
+            view.App.refreshAll();
+        end
+        function metric = attachCopperEstimate(~,item,metric)
+            if ~isempty(item.thermal.T_cu_C) && ...
+                    isfinite(item.thermal.m_cu_kg) && ...
+                    item.thermal.m_cu_kg > 0 && ...
+                    isfinite(item.thermal.R_loss_K_W) && ...
+                    item.thermal.R_loss_K_W > 0
+                result = physics.estimateCopperHeatFlow(item.thermal);
+                metric.Q_Cu_W = result.Q_Cu_W(end);
+            end
+        end
+        function control = kpi(~,parent,column,titleText,color)
+            panel = uipanel(parent,'Title',titleText, ...
+                'BackgroundColor',color);
+            panel.Layout.Column = column;
+            layout = uigridlayout(panel,[1,1]);
+            layout.Padding = [3,2,3,2];
+            control = uibutton(layout,'Text','—', ...
+                'BackgroundColor',color,'FontColor',[1,1,1], ...
+                'FontSize',11,'FontWeight','bold');
         end
     end
 end
