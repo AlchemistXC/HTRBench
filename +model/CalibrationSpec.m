@@ -7,6 +7,7 @@ classdef CalibrationSpec
         method = "projective"
         scaleMismatchPct = NaN
         outputOffsetPx = [0,0]
+        rectifiedSizePx = [NaN,NaN]
         widthMM = 150
         heightMM = 150
         pxPerMm = 4
@@ -40,6 +41,14 @@ classdef CalibrationSpec
             validateattributes(obj.xAxisAngleDeg, {'numeric'}, {'scalar','real','finite'});
             validateattributes(obj.outputOffsetPx, {'numeric'}, ...
                 {'size',[1,2],'real','finite'});
+            validateattributes(obj.rectifiedSizePx, {'numeric'}, ...
+                {'size',[1,2],'real'});
+            if any(isfinite(obj.rectifiedSizePx)) && ...
+                    (any(~isfinite(obj.rectifiedSizePx)) || ...
+                    any(obj.rectifiedSizePx <= 0))
+                error('HTRBench:InvalidCalibration', ...
+                    'Rectified image size must be positive and finite.');
+            end
             if ~isempty(obj.movingPtsPx)
                 validateattributes(obj.movingPtsPx, {'numeric'}, {'size',[4,2],'real','finite'});
             end

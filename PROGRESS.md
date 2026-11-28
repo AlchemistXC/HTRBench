@@ -9,6 +9,7 @@ Target: MATLAB R2026a. A milestone is checked only after implementation and veri
 - [x] Milestone 5 — UI smoke test, complete test suite, and hardening.
 - [x] Milestone 6 — Japanese UI labels, dialogs, charts, and comparison table headings.
 - [x] Milestone 7 — Irregular-carrier recognition, two-reference scale calibration, checked projective correction, and single-HTR ROI workflow.
+- [x] Milestone 8 — Full-canvas heat grid correction and illustrated UI/algorithm PDF.
 
 ## Verification log
 
@@ -20,11 +21,13 @@ Target: MATLAB R2026a. A milestone is checked only after implementation and veri
 - Milestone 5: MATLAB R2026a ran the full tests/run_all_tests.m suite; 21 passed, 0 failed, 0 incomplete. MATLAB Code Analyzer reported 0 messages across 46 .m files. Static checks found 0 .mlapp files, 0 UI calls in headless core packages, and 0 UTF-8 BOMs. All four tabs were rendered and visually inspected; temporary previews and MATLAB preferences were removed.
 - Milestone 6: MATLAB R2026a ran the full tests/run_all_tests.m suite; 21 passed, 0 failed, 0 incomplete. MATLAB Code Analyzer reported 0 messages across 48 .m files. All four Japanese tabs were rendered and visually inspected. Dropdown display labels use Japanese while ItemsData, CSV field names, and error identifiers remain stable.
 - Milestone 7: MATLAB R2026a ran the full tests/run_all_tests.m suite; 29 passed, 0 failed, 0 incomplete. MATLAB Code Analyzer reported 0 messages across 52 .m files. Static checks found 0 .mlapp files, 0 UI calls in headless core packages, and 0 UTF-8 BOMs. The rounded, irregular carrier test and the example HTR photo excluded the protruding lead wires; full-carrier projective output, measured-length quality checks, one-HTR analysis, and persisted masks passed. Calibration and analysis panels were visually inspected.
+- Milestone 8: MATLAB R2026a ran the full tests/run_all_tests.m suite; 29 passed, 0 failed, 0 incomplete. MATLAB Code Analyzer reported 0 messages across 52 .m files. Static checks found 0 .mlapp files, 0 UI calls in headless core packages, and 0 UTF-8 BOMs. Internal four-point references now retain heat-grid coverage outside the reference rectangle; the regression test passed. The 17-page illustrated PDF contains four current UI screenshots, source-grounded methods and equations; all pages were rendered and visually inspected.
 
 ## Created files
 
 - Root: main_HTRBench.m, README.md, PROGRESS.md, .gitignore, .gitattributes.
 - Reference image: htr_photo_generated.png (synthetic example; no physical ground truth).
+- Illustrated guide: output/pdf/HTRBench_UI_Algorithms_Guide.pdf (17 pages, four UI screenshots).
 - +model: CalibrationSpec.m, CircuitSpec.m, HTRItem.m, HTRProject.m, ROISpec.m, ThermalData.m, WireGraph.m.
 - +vision: calibrationError.m, computeLineDensityGrid.m, detectCarrier.m, editMaskBrush.m, estimateReferenceScale.m, extractWireClassical.m, extractWireONNX.m, physicalMMToPx.m, pxToPhysicalMM.m, rectifyHTRImage.m, skeletonToWireGraph.m.
 - +physics: compareHTRs.m, computeGaussianHeatMap.m, computePowerVsTemp.m, computePowerVsTime.m, electricalState.m, estimateCopperHeatFlow.m, evalResistance.m, evaluateROIMetrics.m, pointInROI.m.

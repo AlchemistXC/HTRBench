@@ -6,10 +6,12 @@ validateattributes(cellSizeMM, {'numeric'}, {'scalar','positive','finite'});
 if numel(edgePowerW) ~= numel(wireGraph.edges)
     error('HTRBench:InvalidPower', 'Edge power vector must match graph edges.');
 end
+imageSizePx = calibration.rectifiedSizePx;
+if any(~isfinite(imageSizePx))
+    imageSizePx = [calibration.widthMM,calibration.heightMM]*calibration.pxPerMm;
+end
 corners = vision.pxToPhysicalMM([0,0; ...
-    calibration.widthMM*calibration.pxPerMm,0; ...
-    calibration.widthMM*calibration.pxPerMm,calibration.heightMM*calibration.pxPerMm; ...
-    0,calibration.heightMM*calibration.pxPerMm],calibration);
+    imageSizePx(1),0;imageSizePx;0,imageSizePx(2)],calibration);
 xMin = floor(min(corners(:,1))/cellSizeMM)*cellSizeMM;
 xMax = ceil(max(corners(:,1))/cellSizeMM)*cellSizeMM;
 yMin = floor(min(corners(:,2))/cellSizeMM)*cellSizeMM;

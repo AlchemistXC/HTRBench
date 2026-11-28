@@ -92,6 +92,7 @@ reference = imref2d([heightPx,widthPx], ...
     [worldStart(1),worldStart(1)+widthPx], ...
     [worldStart(2),worldStart(2)+heightPx]);
 rectified = imwarp(rawImage,calibration.tform,'OutputView',reference);
+calibration.rectifiedSizePx = [widthPx,heightPx];
 carrierMask = [];
 if ~isempty(rawCarrierMask)
     if ~isequal(size(rawCarrierMask),[size(rawImage,1),size(rawImage,2)])

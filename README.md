@@ -2,6 +2,8 @@
 
 HTRBench 是用 MATLAB 编写的平面座椅加热器走线与局部热功率分析工具。界面为日语，计算单位采用 mm、V、Ω、W、J 等工程单位。
 
+四个页面的截图、操作说明及算法公式见 [界面与算法说明 PDF](output/pdf/HTRBench_UI_Algorithms_Guide.pdf)。
+
 ## 运行
 
 需要 MATLAB R2023b 或更新版本及 Image Processing Toolbox；本项目已在 R2026a 验证。在 MATLAB 中将当前文件夹切换到本仓库，运行：

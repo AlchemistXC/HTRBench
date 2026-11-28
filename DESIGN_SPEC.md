@@ -92,7 +92,7 @@ HTRBench/
 - `movingPtsPx` ($4 \times 2$ double)：实物尺寸已知的矩形参考区域在原图中的 4 个点（左上、右上、右下、左下），不能拿异形载体外轮廓代替。
 - `widthMM`, `heightMM` (double, $>0$)：四点参考区域的实际物理宽高（mm）；在双距离尺度模式下是图像的物理宽高。
 - `referencePairsPx` ($4 \times 2$ double) 与 `referenceDistancesMM` ($1 \times 2$ double)：两段不要求垂直的实测参考线及长度。
-- `method` (`"projective"` | `"scale"`)：四点透视或双距离统一尺度重采样。`scaleMismatchPct` 记录两段参考线的最大相对偏差；`outputOffsetPx` 记录透视输出视野的原点。
+- `method` (`"projective"` | `"scale"`)：四点透视或双距离统一尺度重采样。`scaleMismatchPct` 记录两段参考线的最大相对偏差；`outputOffsetPx` 记录透视输出视野的原点；`rectifiedSizePx` 记录实际输出图尺寸。热流栅格必须覆盖 `rectifiedSizePx` 指定的完整正射图，而不是只覆盖内部四点参考矩形。
 - `pxPerMm` (double, 默认 `4.0`，即 $0.25\text{ mm/px}$)：正射图统一空间采样率。
 - `originPx` ($1 \times 2$ double)：正射图上的物理基准原点像素坐标（默认正射图几何中心）。
 - `xAxisAngleDeg` (double, 默认 `0.0`)：正射图坐标系下物理 X 轴正方向的偏转角。
@@ -145,7 +145,7 @@ HTRBench/
 **扩展验收规则（平整的圆角或异形载体）**：载体轮廓不能当作矩形四角。载入照片后，先以背景差异、连通域和形态学自动分割载体，保存原图及校正图的二值轮廓；识别失败必须显式提示。用户可在载体上指定任意两段参考线及各自实测长度。若没有其他几何约束，只能根据两段线估计统一比例尺，并报告两段比例差；不得把两段线假定为正交，也不得声称由此恢复了任意透视。此模式输出按毫米比例重采样的图像，载体宽高从分割轮廓的包围盒计算。若需要透视校正，用户另外指定一个实物宽高已知的四点矩形参考区域（例如载体上的标记），应用程序计算投影变换、预览结果，并用两段参考长度核验；偏差超过 5% 时应要求重选四点。保留原来的四点透视模式，以兼容旧工程。
 1. 给定 4 个角点 `movingPtsPx` 与物理尺寸 $[W_{\mathrm{mm}}, H_{\mathrm{mm}}]$，构建目标像素角点：
    $$\text{fixedPtsPx} = \begin{bmatrix} 0 & 0 \\ W_{\mathrm{mm}} \cdot s_{\mathrm{px}} & 0 \\ W_{\mathrm{mm}} \cdot s_{\mathrm{px}} & H_{\mathrm{mm}} \cdot s_{\mathrm{px}} \\ 0 & H_{\mathrm{mm}} \cdot s_{\mathrm{px}} \end{bmatrix}$$
-   其中 $s_{\mathrm{px}} = \text{pxPerMm}$。调用 `fitgeotform2d(movingPtsPx, fixedPtsPx, "projective")` 与 `imwarp(..., 'OutputView', imref2d([round(H_mm*s_px), round(W_mm*s_px)]))` 生成正射图。
+   其中 $s_{\mathrm{px}} = \text{pxPerMm}$。调用 `fitgeotform2d(movingPtsPx, fixedPtsPx, "projective")`。输出 `imwarp` 的 `OutputView` 必须包含载体及原图四角经投影后的完整范围；参考矩形可以位于载体内部，不能仅以参考矩形宽高裁切正射图。实际视野原点和尺寸分别保存在 `outputOffsetPx` 与 `rectifiedSizePx`。
 2. 像素 $(u, v)$（$u$ 向右，$v$ 向下）至物理基准坐标 $(X_{\mathrm{mm}}, Y_{\mathrm{mm}})$（标准右手直角坐标系，$Y$ 向上）的双向映射：
    - 先平移并缩放至原点：$\Delta x = (u - u_0)/s_{\mathrm{px}}$，$\Delta y = -(v - v_0)/s_{\mathrm{px}}$。
    - 再按物理 X 轴偏角 $\theta = \text{xAxisAngleDeg}$ 做刚体旋转：
