@@ -1,10 +1,28 @@
 # HTRBench
 
-HTRBench 是用 MATLAB 编写的平面座椅加热器走线与局部热功率分析工具。界面为日语，计算单位采用 mm、V、Ω、W、J 等工程单位。
+HTRBench 用于分析平面座椅加热器的布线、局部电热与铜板温升。Python 桌面版采用日语界面，保留 MATLAB 版供既有项目复核。
+
+## Python 3.0.1 桌面版
+
+[下载 Windows x64 离线包和 SHA-256 校验文件](https://github.com/AlchemistXC/HTRBench/releases/tag/v3.0.1)
+
+本版为预发布版。六板演示使用合成数据，现场定位精度和温升结果仍需用同一装配的照片及 Logger 原始记录验证。新版工程会收录完整的原始 CSV，分享前请检查未映射列。
+
+Windows x64 安装 Python 3.13 x64 后，双击 [Start_HTRBench.cmd](Start_HTRBench.cmd)。首次运行自动创建项目专用环境。离线包请全部解压，保留 output/offline/wheels 目录。只下载源代码时首次安装需要联网。
+
+点击 **TP デモ** 查看六块 40 × 40 mm 铜板、标尺和 16 次合成通电记录。点击 **デモを読み込む** 查看单件和多件电热分析。
+
+[中文上手指南](docs/Python_guide_zh.md) · [日本語操作ガイド](docs/Python_guide_ja.md) · [验证和迁移](docs/Python_validation.md) · [试验评审](docs/TP_review_zh.md)
+
+![六板 TP 合成数据示例](docs/screenshots/python_tp.png)
+
+## MATLAB V2.0
+
+**[HTRBench V2.0 操作、参数与算法手册（中文 PDF）](output/pdf/HTRBench_V2_Complete_Manual_ZH.pdf)** 共 34 页。第 3 至 16 页按日语界面截图讲解操作，第 17 至 28 页给出计算公式，第 29 至 34 页提供复算示例、验证结果、排查表和参数索引。
 
 基础原理见 [界面与算法说明 PDF](output/pdf/HTRBench_UI_Algorithms_Guide.pdf)；四页当前截图和新增公式见 [V2.0 工程补充说明 PDF](output/pdf/HTRBench_V2_Engineering_Addendum.pdf)。计算要求以 [设计规范第 8 节](DESIGN_SPEC.md) 为准。
 
-## 运行
+### 运行 MATLAB 版
 
 需要 MATLAB R2023b 或更新版本及 Image Processing Toolbox；本项目已在 R2026a 验证。在 MATLAB 中将当前文件夹切换到本仓库，运行：
 
@@ -25,7 +43,7 @@ main_HTRBench
 7. 在 **「3 解析」** 设置铜板 ROI 的形状、尺寸、位置和角度。矩形、圆形可在图上移动和缩放；点击 **「多角形 ROI を画像上に描く」** 可指定异形测点。右侧输入电压、20°C 额定功率、PWM 等参数。Logger CSV 会先显示前五行，允许确认列和单位后导入；铜板温度、质量与散热热阻输入齐全后才显示 `Q_Cu`。
 8. 如需比较，在左侧勾选多个 HTR，打开 **「4 比較」** 选择比较条件与基准 HTR。点击 **「レポート一式を出力」** 导出未经界面舍入的 CSV、PNG 与可直接打印为 PDF 的独立 HTML；顶部 **「保存 .mat」** 保存工程。
 
-`P_ROI` 是 ROI 内加热丝自产电功率，`P_diffused` 是热扩散后的等效功率，`Q_Cu` 是铜板吸收热量，三者独立报告。
+`P_ROI` 是 ROI 内加热丝自产电功率，`P_diffused` 是热扩散后的等效功率，`Q_Cu` 是由温升反演的铜板吸热率。三者均以 W 独立报告。
 
 ## 批量处理
 

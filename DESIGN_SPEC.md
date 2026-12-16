@@ -314,3 +314,13 @@ HTRBench/
 - `+ui/mapLoggerColumns.m`、`drawScaleBar.m`、`formatComparisonTable.m`：导入确认窗口、物理比例尺、表格显示适配；这些仅存在于 UI 包。
 - `docs/screenshots/`：经 MATLAB 导出的四页当前界面截图；`tools/build_v2_addendum.py` 从这些截图重建 `output/pdf/HTRBench_V2_Engineering_Addendum.pdf`。
 - `tests/test_v2_geometry_thermal.m`、`test_batch.m`：解析几何、守恒场、批处理与报告回归验证。
+
+## 9. Python 桌面版与 TP 扩展（2026-12-15）
+
+本节按用户确认的 [重构计划](docs/Python_TP_plan_zh.md) 与 [试验复核](docs/TP_review_zh.md) 扩展原规范。二者有冲突时采用复核后的混合排程 [候选表](docs/TP_16_candidate.csv)，不把估算的线距、拟议内移量或 100 °C 事件当作实测几何或设备安全设定。原有 MATLAB 工程、纯 .m UI 和验证规则保留。新增 Python 桌面版独立运行，沿用第 5.4 与第 8 节的物理定义及验收阈值。
+
+- `python/htrbench/` 下 model 管理 Project、Item、Calibration、Circuit、Edge、ROI 及版本化工程。vision 负责标定和有序拓扑，physics 负责电热、解析裁切和比较，trial 负责六板布点、记录与区组分析。核心无界面依赖。ui、canvas 和报告模块提供日语 PySide6 桌面交互及静态输出。`python/tests/` 存放独立回归测试。`tools/` 提供旧对象导出桥。原 MAT 文件只读。
+- 界面保留校正、配線抽出、解析、比較，增加 TP 試験。单件和纯温度试验均可运行。六板位置与板号独立，报告原点与标定轴独立，按通电冻结实放坐标。未标定时不得给出毫米放样或推断整垫功率。实寸定位模板须与汇报图分开，打印后双向核验。
+- 试验默认 40 × 40 mm，无额外荷重比较。控制线温首次到 100 °C、断电事件和共同评价时刻分别保存。缺电流保留温升分析，严禁将稀疏读数扩展为实测功率曲线。排除预备，按板号、位置和通电进行配对，缺对不替补。模型推断与实测数据分开。
+- 验收涵盖旧版 41 项对应行为、演示数值跨实现对照、模板实际尺寸、位置扰动、候选表轮换、六通道缺测及禁止串号。实物精度和现场数据复核须有实测依据，不能由模拟试验替代。
+- Python 3.0.1 的工程格式 v2 保留 v1 读取能力。按几何版本保存测量底图和图链，按通电保存原始 CSV 字节、列对应、温度时序和传感器台账。projection 通过原照片重投影中心、方向与图链，保持铜板实物尺寸。audit 支持对照外部原件、独立复核温升和板内线长、创建独立复算样品。缺少历史原件或测量底图时不得把当前图像或新生成数据标为旧测量原件。

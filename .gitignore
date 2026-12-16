@@ -4,3 +4,13 @@
 /carrier_detect_preview.png
 *.asv
 *.m~
+/.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+/python/dist/
+/python/build/
+/output/offline/
+# Local trial draft contains the original specimen photograph.
+/output/pdf/HTRBench_TP_6plate_plan_ZH.pdf
+.ruff_cache/
