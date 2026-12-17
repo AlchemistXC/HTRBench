@@ -1,3 +1,5 @@
+HTR长宽：274*659mm
+
 # HTRBench
 
 HTRBench 用于分析平面座椅加热器的布线、局部电热与铜板温升。Python 桌面版采用日语界面，保留 MATLAB 版供既有项目复核。
